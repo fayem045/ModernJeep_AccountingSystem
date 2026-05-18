@@ -4,7 +4,7 @@ const server = express();
 
 const port = 5000;
 
-mongoose.connect("mongodb+srv://admin:admin123@sd2-manio.knipynl.mongodb.net/modernjeep-boundary?appName=ModernJeep");
+mongoose.connect("mongodb://admin:admin123@ac-4hfb81s-shard-00-00.knipynl.mongodb.net:27017,ac-4hfb81s-shard-00-01.knipynl.mongodb.net:27017,ac-4hfb81s-shard-00-02.knipynl.mongodb.net:27017/Final?ssl=true&replicaSet=atlas-o5zbe9-shard-0&authSource=admin&appName=SD2-MANIO");
 
 let db = mongoose.connection;
 
@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema({
 const jeepSchema = new mongoose.Schema({
     unitNumber: String,
     driverName: String,
+    operator: String,
     route: String,
     status: {
         type: String,
@@ -82,7 +83,7 @@ server.use(express.urlencoded({extended: true}));
 // ==================== HOME ====================
 
 server.get("/home", (req, res) => {
-    res.send("Welcome to ModernJeep Boundary Accounting API!");
+    res.send("Welcome to SD2-MANIO Boundary Accounting API!");
 });
 
 // ==================== AUTHENTICATION ====================
@@ -164,6 +165,7 @@ server.post("/jeeps/add", (req, res) => {
     let newJeep = new Jeep({
         unitNumber: req.body.unitNumber,
         driverName: req.body.driverName,
+        operator: req.body.operator,
         route: req.body.route
     });
 
@@ -209,11 +211,44 @@ server.get("/jeeps/get", (req, res) => {
 
 });
 
+// Get Active Jeeps
+server.get("/jeeps/all/active", (req, res) => {
+    Jeep.find({status: "active"}).then((result, err) => {
+        if(err){
+            res.send("There is an error fetching all active jeeps.");
+        }else{
+            res.status(200).send({
+                code: 200,
+                message: "Here are all active jeeps.",
+                count: result.length,
+                data: result
+            });
+        }
+    })
+})
+
+// Get Inactive Jeeps
+server.get("/jeeps/all/inactive", (req, res) => {
+    Jeep.find({status: "inActive"}).then((result, err) => {
+        if(err){
+            res.send("There is an error fetching all inactive jeeps.");
+        }else{
+            res.status(200).send({
+                code: 200,
+                message: "Here are all inactive jeeps.",
+                count: result.length,
+                data: result
+            });
+        }
+    })
+})
+
 // Update Unit
 server.put("/jeeps/update/:id", (req, res) => {
 
     Jeep.findByIdAndUpdate(req.params.id, {
         driverName: req.body.driverName,
+        operator: req.body.operator,
         route: req.body.route,
         status: req.body.status
     }, {new: true}).then((updatedJeep, err) => {
@@ -236,33 +271,54 @@ server.put("/jeeps/update/:id", (req, res) => {
 
 });
 
-// Delete Unit
-server.delete("/jeeps/delete/:id", (req, res) => {
-
-    Jeep.findByIdAndDelete(req.params.id).then((deletedJeep, err) => {
-
-        if(err){
-
-            res.send("Error in deleting jeep.");
-
+// Toggle Active Status
+server.patch("/jeep/active/:jeepId", (req, res) => {
+    Jeep.findOne({_id: req.params.jeepId}).then((result, err) => {
+        if(result == null){
+            res.send("Jeep not found. Cannot update active status!");
         }else{
+            if(result.status == "active"){
+                result.status = "inActive";
+            }else{
+                result.status = "active";
+            }
 
-            res.status(200).send({
-                code: 200,
-                message: "Jeep deleted successfully!",
-                data: deletedJeep
-            });
-
+            result.save().then((updatedJeep, updateErr) => {
+                if(updateErr){
+                    res.send("There is an error updating jeep active status.");
+                }else{
+                    res.status(200).send({
+                        code: 200,
+                        message: "Jeep active status is now updated!",
+                        status: updatedJeep.status,
+                        data: updatedJeep
+                    });
+                }
+            })
         }
-
     })
+})
 
+// Delete Unit
+server.delete("/jeeps/delete/:jeepsId", (req, res) => {
+    Jeep.deleteOne({ _id: req.params.jeepsId }).then((result) => {
+        res.status(200).send({
+            code: 200,
+            message: "Jeep is now deleted!",
+            data: result
+        });
+    }).catch((err) => {
+        res.status(500).send({
+            code: 500,
+            message: "There is an error deleting the jeep.",
+            error: err.message || "Internal Server Error"
+        });
+    });
 });
-
 // ==================== BOUNDARY LOGS ====================
 
 // Add Boundary
-server.post("/boundary/add", (req, res) => {
+server.post("/boundaries/add", (req, res) => {
 
     let newBoundary = new Boundary({
         unitNumber: req.body.unitNumber,
@@ -291,7 +347,7 @@ server.post("/boundary/add", (req, res) => {
 });
 
 // Get Logs
-server.get("/boundary/get", (req, res) => {
+server.get("/boundaries/get", (req, res) => {
 
     Boundary.find({}).then((result, err) => {
 
@@ -313,7 +369,7 @@ server.get("/boundary/get", (req, res) => {
 });
 
 // Update Logs
-server.put("/boundary/update/:id", (req, res) => {
+server.put("/boundaries/update/:id", (req, res) => {
 
     Boundary.findByIdAndUpdate(req.params.id, {
         amount: req.body.amount
@@ -337,29 +393,39 @@ server.put("/boundary/update/:id", (req, res) => {
 
 });
 
-// ==================== MAINTENANCE ====================
+// Error route
+server.get("/boundaries/Error", (req, res) => {
 
-// Add Maintenance
-server.post("/maintenance/add", (req, res) => {
-
-    let newMaintenance = new Maintenance({
-        unitNumber: req.body.unitNumber,
-        issue: req.body.issue,
-        cost: req.body.cost
+    res.status(500).send({
+        code: 500,
+        message: "An error has occurred.",
+        error: "Internal Server Error"
     });
 
-    newMaintenance.save().then((savedMaintenance, err) => {
+});
+
+// ==================== REPORTS ====================
+
+// Income Summary
+server.get("/reports/income", async (req, res) => {
+
+    Boundary.find({}).then((result, err) => {
 
         if(err){
 
-            res.send("Error adding maintenance.");
+            res.send("Error generating income summary.");
 
         }else{
 
-            res.status(201).send({
-                code: 201,
-                message: "Maintenance added!",
-                data: savedMaintenance
+            let totalIncome = 0;
+
+            result.forEach(boundary => {
+                totalIncome += boundary.amount;
+            });
+
+            res.status(200).send({
+                code: 200,
+                totalIncome: totalIncome
             });
 
         }
@@ -368,20 +434,65 @@ server.post("/maintenance/add", (req, res) => {
 
 });
 
-// Get Maintenance
-server.get("/maintenance/get", (req, res) => {
+// Operator Income Summary
+server.get("/reports/operatorIncome", async (req, res) => {
+
+    let operatorName = req.query.operator;
+
+    if (!operatorName) {
+        res.status(400).send({
+            code: 400,
+            message: "Operator query is required. Use ?operator=<name>."
+        });
+        return;
+    }
+
+    Boundary.find({ driverName: operatorName }).then((result, err) => {
+
+        if(err){
+
+            res.send("Error generating operator income summary.");
+
+        }else{
+
+            let totalIncome = 0;
+
+            result.forEach(boundary => {
+                totalIncome += boundary.amount;
+            });
+
+            res.status(200).send({
+                code: 200,
+                operator: operatorName,
+                totalIncome: totalIncome
+            });
+
+        }
+
+    })
+
+});
+
+// Expenses Summary
+server.get("/reports/expenses", async (req, res) => {
 
     Maintenance.find({}).then((result, err) => {
 
         if(err){
 
-            res.send("Error retrieving maintenance records.");
+            res.send("Error generating expenses summary.");
 
         }else{
+
+            let totalExpenses = 0;
+
+            result.forEach(maintenance => {
+                totalExpenses += maintenance.cost;
+            });
 
             res.status(200).send({
                 code: 200,
-                data: result
+                totalExpenses: totalExpenses
             });
 
         }
@@ -390,36 +501,6 @@ server.get("/maintenance/get", (req, res) => {
 
 });
 
-// ==================== SPARE PARTS ====================
-
-// Add Parts
-server.post("/parts/add", (req, res) => {
-
-    let newPart = new Parts({
-        partName: req.body.partName,
-        stock: req.body.stock,
-        price: req.body.price
-    });
-
-    newPart.save().then((savedPart, err) => {
-
-        if(err){
-
-            res.send("Error adding spare part.");
-
-        }else{
-
-            res.status(201).send({
-                code: 201,
-                message: "Spare part added!",
-                data: savedPart
-            });
-
-        }
-
-    })
-
-});
 
 // Update Stock
 server.put("/parts/update/:id", (req, res) => {
@@ -470,64 +551,368 @@ server.delete("/parts/delete/:id", (req, res) => {
 
 });
 
-// ==================== REPORTS ====================
-
-// Income Summary
-server.get("/reports/income", async (req, res) => {
-
-    Boundary.find({}).then((result, err) => {
-
-        if(err){
-
-            res.send("Error generating income summary.");
-
-        }else{
-
-            let totalIncome = 0;
-
-            result.forEach(boundary => {
-                totalIncome += boundary.amount;
-            });
-
-            res.status(200).send({
-                code: 200,
-                totalIncome: totalIncome
-            });
-
-        }
-
-    })
-
-});
-
-// Expenses Summary
-server.get("/reports/expenses", async (req, res) => {
-
-    Maintenance.find({}).then((result, err) => {
-
-        if(err){
-
-            res.send("Error generating expenses summary.");
-
-        }else{
-
-            let totalExpenses = 0;
-
-            result.forEach(maintenance => {
-                totalExpenses += maintenance.cost;
-            });
-
-            res.status(200).send({
-                code: 200,
-                totalExpenses: totalExpenses
-            });
-
-        }
-
-    })
-
-});
-
 // ==================== SERVER ====================
 
 server.listen(port, () => console.log(`Server is now running at port ${port}.`));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// // ==================== MAINTENANCE ====================
+
+// // Add Maintenance
+// server.post("/maintenance/add", (req, res) => {
+
+//     let newMaintenance = new Maintenance({
+//         unitNumber: req.body.unitNumber,
+//         issue: req.body.issue,
+//         cost: req.body.cost
+//     });
+
+//     newMaintenance.save().then((savedMaintenance, err) => {
+
+//         if(err){
+
+//             res.send("Error adding maintenance.");
+
+//         }else{
+
+//             res.status(201).send({
+//                 code: 201,
+//                 message: "Maintenance added!",
+//                 data: savedMaintenance
+//             });
+
+//         }
+
+//     })
+
+// });
+
+// // Get Maintenance
+// server.get("/maintenance/get", (req, res) => {
+
+//     Maintenance.find({}).then((result, err) => {
+
+//         if(err){
+
+//             res.send("Error retrieving maintenance records.");
+
+//         }else{
+
+//             res.status(200).send({
+//                 code: 200,
+//                 data: result
+//             });
+
+//         }
+
+//     })
+
+// });
+
+// // ==================== SPARE PARTS ====================
+
+// // Add Parts
+// server.post("/parts/add", (req, res) => {
+
+//     let newPart = new Parts({
+//         partName: req.body.partName,
+//         stock: req.body.stock,
+//         price: req.body.price
+//     });
+
+//     newPart.save().then((savedPart, err) => {
+
+//         if(err){
+
+//             res.send("Error adding spare part.");
+
+//         }else{
+
+//             res.status(201).send({
+//                 code: 201,
+//                 message: "Spare part added!",
+//                 data: savedPart
+//             });
+
+//         }
+
+//     })
+
+// });
+
+
+
+
+//nodemon index.js: start the server in ineterminal
+//node i : if newly created, start server in terminal
+
+// //import the installed module of express 
+// const express = require("express");
+// // import mongoose module
+// const mongoose = require("mongoose");
+// // provide name for the server
+// const server = express(); //invoke  func para umanadar
+// // Declare server port
+// const port = 5000;
+
+// // Trigger connection to mongoDB thru mongoose
+// // mongoose.connect("mongodb://localhost:27017/");
+// //if want local, tanggalin srv lin to Local
+// // mongoose.connect("mongodb+srv://admin:<db_password>@sd2-manio.knipynl..net/?appName=SD2-MANIO");
+// mongoose.connect("mongodb+srv://admin:admin123@sd2-manio.knipynl.mongodb.net/task-management?appName=SD2-MANIO");
+
+// let db = mongoose.connection;
+
+// // Check if connection has error
+// db.on("error", () => console.error.bind(console, "Cannot connect to MongoDB."));
+
+// // Check if connection is okay
+// db.once("open", () => console.log("MongoDB Atlas Connection Succcess!"));
+
+// //Schema -> blueprint. making sure na align ung data(choose ano ipapasok)
+// const taskSchema = new mongoose.Schema({
+//     name: String,
+//     description: String,
+//     isActive: { //is active: malaman if nandon pa or wala na(false: wala na(archive na), true: nandon pa)
+//         type: Boolean,
+//         default: true
+//     },
+//     dateAdded: {
+//         type: Date,
+//         default: Date.now
+//     },
+//     dateCompleted: Date,
+//     status: {
+//         type: String,
+//         default: "pending"
+//     }
+//     }
+// )//;
+
+// //Model: check if same data inouted because it create database. delivery of data
+// const Task = mongoose.model("Task", taskSchema);
+
+// // Middewares: code na may "use"
+// server.use(express.json());//express: accepting data in json format only
+// server.use(express.urlencoded({extended: true})); //can inout and read. enable to read the input of user. "true"= to connect
+
+// //2 way: req and response
+
+// //http method: get(if maygusto kuhanin. "find"), post(kapag may iniinsert. "insert"), update("Put or patch, delete"), end point"/HOME"(linalagay s aloob ng method)
+// server.get("/home", (req, res) => {
+//     res.send("Hello from the home endpoint!");
+// });//req(request):client humihingi. res(respond): server magbibigay
+// //call server, what http method, endpoint, follow res and respond
+
+// server.get("/error", (req, res) => {
+//         // res.send("ERROR")//ERESPONSE CAN BE OBJ
+//     res.status(404).send({
+//         code: 404,
+//         message: "Sorry the page cannot be found."
+//     })//ERESPONSE CAN BE OBJ
+// })
+
+// //if manual this start. 
+// server.post("/tasks/add", (req, res) => {
+//     Task.findOne({ name: req.body.name }).then((result, err) => {
+//         if (result != null && result.name == req.body.name) {
+//         res.send("Duplicate found. This task cannot be added!");
+//         } else {
+//         let newTask = new Task({
+//             name: req.body.name,
+//             description: req.body.description,
+//         });
+
+//         newTask.save().then((savedTask, saveErr) => {
+//             if (saveErr) {
+//             res.send("There is an error saving the task.");
+//             } else {
+//             res.status(201).send({
+//                 code: 201,
+//                 message: "Task is now added!",
+//                 data: savedTask,
+//             });
+//             }
+//         });
+//         }
+//     });
+// });
+
+// //"/taskId: best [pract sa vscode not". params instead of body kasi sa url nakalagay ung id. "req.params.taskId" instead of "req.body.taskId" kasi sa url nakalagay ung id.
+// server.post("/tasks/edit/:taskId", (req, res) => {
+//     Task.findOne({ _id: req.params.taskId }).then((result, err) => {
+//         if (result == null) {
+//             res.send("Task not found!");
+//         } else {
+//             result.name = req.body.name;
+//             result.description = req.body.description;
+
+//             result.save().then((updatedTask, updateErr) => {
+//                 if (updateErr) {
+//                     res.send("There is an error updating the task.");
+//                 } else {
+//                     res.status(200).send({
+//                         code: 200,
+//                         message: "Task is now updated!",
+//                         data: updatedTask,
+//                     });
+//                 }
+//             });
+//         }
+//     });
+// });
+
+// server.post("/tasks/:taskId/mark-complete", (req, res) => {
+//     Task.findOne({ _id: req.params.taskId }).then((result, err) => {
+//         if (result == null) {
+//             res.send("Task not found!");
+//         } else {
+//             result.status = "complete";
+//             result.dateCompleted = new Date();
+
+//             result.save().then((updatedTask, updateErr) => {
+//                 if (updateErr) {
+//                     res.send("There is an error marking the task as complete.");
+//                 } else {
+//                     res.status(200).send({
+//                         code: 200,
+//                         message: "Task is now marked as complete!",
+//                         data: updatedTask,
+//                     });
+//                 }
+//             });
+//         }
+//     });
+// });
+
+// //ADD ALL. "get":hhtp point. 
+// server.get("/tasks/all", (req, res) => {
+//     Task.find({}).then((result, err) => {
+//         if(err){
+//             res.send("There is an error fetching all tasks.");
+//         }else{
+//             res.status(200).send({
+//                 code: 200,
+//                 message: "Here are all tasks.",
+//                 count: result.length,
+//                 data: result
+//             });
+//         }
+//     })
+// })
+// //vompleted and pending
+// server.get("/tasks/all/completed", (req, res) => {
+//     Task.find({status: "complete"}).then((result, err) => {
+//         if(err){
+//             res.send("There is an error fetching all completed tasks.");
+//         }else{
+//             res.status(200).send({
+//                 code: 200,
+//                 message: "Here are all completed tasks.",
+//                 count: result.length,
+//                 data: result
+//             });
+//         }
+//     })
+// })
+
+// server.get("/tasks/all/pending", (req, res) => {
+//     Task.find({status: "pending"}).then((result, err) => {
+//         if(err){
+//             res.send("There is an error fetching all pending tasks.");
+//         }else{
+//             res.status(200).send({
+//                 code: 200,
+//                 message: "Here are all pending tasks.",
+//                 count: result.length,
+//                 data: result
+//             });
+//         }
+//     })
+// })
+
+// server.get("/tasks/all/archived", (req, res) => {
+//     Task.find({isActive: false}).then((result, err) => {
+//         if(err){
+//             res.send("There is an error fetching all archived tasks.");
+//         }else{
+//             res.status(200).send({
+//                 code: 200,
+//                 message: "Here are all archived tasks.",
+//                 count: result.length,
+//                 data: result
+//             });
+//         }
+//     })
+// })
+
+// server.patch("/tasks/active/:taskId", (req, res) => {
+//     Task.findOne({_id: req.params.taskId}).then((result, err) => {
+//         if(result == null){
+//             res.send("Task not found. Cannot update active status!");
+//         }else{
+//             if(result.isActive == false){
+//                 result.isActive = true;
+//             }else{
+//                 result.isActive = false;
+//             }
+
+//             result.save().then((updatedTask, updateErr) => {
+//                 if(updateErr){
+//                     res.send("There is an error updating task active status.");
+//                 }else{
+//                     res.status(200).send({
+//                         code: 200,
+//                         message: "Task active status is now updated!",
+//                         status: updatedTask.isActive,
+//                         data: updatedTask
+//                     });
+//                 }
+//             })
+//         }
+//     })
+// })
+
+// server.delete("/task/delete/:taskId", (req, res) => {
+//     Task.deleteOne({ _id: req.params.taskId }).then((result, err) => {
+//         if (err) {
+//             res.send("There is an error deleting the task.");
+//         } else {
+//             res.status(200).send({
+//                 code: 200,
+//                 message: "Task is now deleted!",
+//                 data: result
+//             });
+//         }
+//     });
+// });
+
+// //archiving(hard delete) and unchriving(softdeletion). switch on and off
+// //"isActive: false"=archived, "isActive: true"=unarchived. "delete"=hard delete, "update"=soft delete
+// //for upodates
+// //patch: maliit na item only
+// //update: palit buo,name,age...
+
+
+
+// //if manual this end: it will take 5mins vs ai 1min
+// //PUT FORMAT IN AI, and endpoint
+
+// server.listen(port, () => console.log(`Server is now running at port ${port}.`))
+
+
