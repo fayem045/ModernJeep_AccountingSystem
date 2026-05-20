@@ -6,6 +6,8 @@ const port = 5000;
 
 mongoose.connect("mongodb://admin:admin123@ac-4hfb81s-shard-00-00.knipynl.mongodb.net:27017,ac-4hfb81s-shard-00-01.knipynl.mongodb.net:27017,ac-4hfb81s-shard-00-02.knipynl.mongodb.net:27017/Final?ssl=true&replicaSet=atlas-o5zbe9-shard-0&authSource=admin&appName=SD2-MANIO");
 
+//mongodb://admin:<db_password>@ac-4hfb81s-shard-00-00.knipynl.mongodb.net:27017,ac-4hfb81s-shard-00-01.knipynl.mongodb.net:27017,ac-4hfb81s-shard-00-02.knipynl.mongodb.net:27017/?ssl=true&replicaSet=atlas-o5zbe9-shard-0&authSource=admin&appName=SD2-MANIO
+
 let db = mongoose.connection;
 
 // Check if connection has error
@@ -43,21 +45,19 @@ const boundarySchema = new mongoose.Schema({
     unitNumber: String,
     driverName: String,
     amount: Number,
-    date: {
-        type: Date,
-        default: Date.now
-    }
+    authorizePerson: String,
+    jeepNumber: String,
+    description: String,
+    date: String
 });
 
-// Maintenance Schema
-const maintenanceSchema = new mongoose.Schema({
-    unitNumber: String,
-    issue: String,
-    cost: Number,
-    date: {
-        type: Date,
-        default: Date.now
-    }
+// Expense Inventory Schema
+const expenseSchema = new mongoose.Schema({
+    authorizePerson: String,
+    amount: Number,
+    jeepNumber: String,
+    description: String,
+    date: String
 });
 
 // Spare Parts Schema
@@ -72,7 +72,7 @@ const partsSchema = new mongoose.Schema({
 const User = mongoose.model("User", userSchema);
 const Jeep = mongoose.model("Jeep", jeepSchema);
 const Boundary = mongoose.model("Boundary", boundarySchema);
-const Maintenance = mongoose.model("Maintenance", maintenanceSchema);
+const Expense = mongoose.model("Expense", expenseSchema);
 const Parts = mongoose.model("Parts", partsSchema);
 
 // ==================== MIDDLEWARES ====================
@@ -346,6 +346,39 @@ server.post("/boundaries/add", (req, res) => {
 
 });
 
+// Add Expense Inventory
+server.post("/boundaries/expenses", (req, res) => {
+
+    let newExpense = new Expense({
+        authorizePerson: req.body.authorizePerson,
+        amount: req.body.amount,
+        jeepNumber: req.body.jeepNumber,
+        description: req.body.description,
+        date: req.body.date
+    });
+
+    newExpense.save()
+    .then((savedExpense) => {
+
+        res.status(201).send({
+            code: 201,
+            message: "Expense inventory entry is now added!",
+            data: savedExpense
+        });
+
+    })
+    .catch((err) => {
+
+        res.status(500).send({
+            code: 500,
+            message: "There is an error saving the expense.",
+            error: err.message
+        });
+
+    });
+
+});
+
 // Get Logs
 server.get("/boundaries/get", (req, res) => {
 
@@ -433,125 +466,69 @@ server.get("/reports/income", async (req, res) => {
     })
 
 });
-
 // Operator Income Summary
 server.get("/reports/operatorIncome", async (req, res) => {
 
-    let operatorName = req.query.operator;
+    try {
 
-    if (!operatorName) {
-        res.status(400).send({
-            code: 400,
-            message: "Operator query is required. Use ?operator=<name>."
+        const boundaries = await Boundary.find({});
+        const expenses = await Expense.find({});
+
+        let totalIncome = 0;
+        let totalExpenses = 0;
+
+        boundaries.forEach(boundary => {
+            totalIncome += Number(boundary.amount);
         });
-        return;
+
+        expenses.forEach(expense => {
+            totalExpenses += Number(expense.amount);
+        });
+
+        res.status(200).send({
+            code: 200,
+            operatorIncome: totalIncome - totalExpenses
+        });
+
+    } catch (err) {
+
+        res.status(500).send({
+            code: 500,
+            message: "Error generating operator income summary."
+        });
+
     }
-
-    Boundary.find({ driverName: operatorName }).then((result, err) => {
-
-        if(err){
-
-            res.send("Error generating operator income summary.");
-
-        }else{
-
-            let totalIncome = 0;
-
-            result.forEach(boundary => {
-                totalIncome += boundary.amount;
-            });
-
-            res.status(200).send({
-                code: 200,
-                operator: operatorName,
-                totalIncome: totalIncome
-            });
-
-        }
-
-    })
 
 });
 
 // Expenses Summary
 server.get("/reports/expenses", async (req, res) => {
 
-    Maintenance.find({}).then((result, err) => {
+    try {
 
-        if(err){
+        const expenses = await Expense.find({});
 
-            res.send("Error generating expenses summary.");
+        let totalExpenses = 0;
 
-        }else{
+        expenses.forEach(expense => {
+            totalExpenses += expense.amount;
+        });
 
-            let totalExpenses = 0;
+        res.status(200).send({
+            code: 200,
+            totalExpenses: totalExpenses
+        });
 
-            result.forEach(maintenance => {
-                totalExpenses += maintenance.cost;
-            });
+    } catch (err) {
 
-            res.status(200).send({
-                code: 200,
-                totalExpenses: totalExpenses
-            });
+        res.status(500).send({
+            code: 500,
+            message: "Error generating expenses summary."
+        });
 
-        }
+    }
 
-    })
-
-});
-
-
-// Update Stock
-server.put("/parts/update/:id", (req, res) => {
-
-    Parts.findByIdAndUpdate(req.params.id, {
-        stock: req.body.stock,
-        price: req.body.price
-    }, {new: true}).then((updatedPart, err) => {
-
-        if(err){
-
-            res.send("Error updating stock.");
-
-        }else{
-
-            res.status(200).send({
-                code: 200,
-                message: "Stock updated successfully!",
-                data: updatedPart
-            });
-
-        }
-
-    })
-
-});
-
-// Delete Parts
-server.delete("/parts/delete/:id", (req, res) => {
-
-    Parts.findByIdAndDelete(req.params.id).then((deletedPart, err) => {
-
-        if(err){
-
-            res.send("Error deleting spare part.");
-
-        }else{
-
-            res.status(200).send({
-                code: 200,
-                message: "Spare part deleted!",
-                data: deletedPart
-            });
-
-        }
-
-    })
-
-});
-
-// ==================== SERVER ====================
+});// ==================== SERVER ====================
 
 server.listen(port, () => console.log(`Server is now running at port ${port}.`));
 
