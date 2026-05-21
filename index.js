@@ -67,7 +67,6 @@ const partsSchema = new mongoose.Schema({
 });
 
 // ==================== MODELS ====================
-
 const User = mongoose.model("User", userSchema);
 const Jeep = mongoose.model("Jeep", jeepSchema);
 const Boundary = mongoose.model("Boundary", boundarySchema);
