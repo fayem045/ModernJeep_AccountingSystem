@@ -15,7 +15,6 @@ db.on("error", () => console.error.bind(console, "Cannot connect to MongoDB."));
 // Check if connection is okay
 db.once("open", () => console.log("MongoDB Atlas Connection Success!"));
 
-// ==================== SCHEMAS ====================
 
 // User Schema
 const userSchema = new mongoose.Schema({
@@ -81,7 +80,7 @@ server.use(express.urlencoded({extended: true}));
 // ==================== HOME ====================
 
 server.get("/home", (req, res) => {
-    res.send("Welcome to SD2-MANIO Boundary Accounting API!");
+    res.send("Welcome to MODERN JEEP ACCTY INVENTORY!");
 });
 
 // ==================== AUTHENTICATION ====================
