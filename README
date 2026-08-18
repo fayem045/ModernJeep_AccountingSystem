@@ -1,0 +1,19 @@
+# ICPEP.Ua Chapter Attendance & Event Tracker — Backend
+
+Backend API for the **ICPEP.Ua Chapter Attendance & Event Tracker**, designed to manage chapter members, attendance records, events, and related data.
+
+## 🛠️ Technologies
+* **MongoDB** — Database
+* **Mongoose** — MongoDB object modeling
+* **Postman** — API testing and development
+
+## 📁 Project Structure
+
+```text
+FINAL PRODUCT/
+├── node_modules/
+├── index.js
+├── package.json
+├── package-lock.json
+└── README.md
+```
